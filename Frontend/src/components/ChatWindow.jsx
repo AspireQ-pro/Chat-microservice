@@ -28,6 +28,7 @@ import {
   Block,
   Circle,
   Close,
+  ExitToApp,
   InsertDriveFile,
   MoreVert,
   Send,
@@ -355,6 +356,7 @@ function ChatWindow({
   const isRequestSender  = activeRoom?.requestedById === currentUserId;
   const requestAlreadySent = messages.length > 0 || Boolean(activeRoom?.lastMessageAt);
   const canSendFirstRequest = isPendingRequest && isRequestSender && !requestAlreadySent;
+  const hasLeftGroup = Boolean(activeRoom?.leftGroup);
 
   return (
     <Box
@@ -665,7 +667,26 @@ function ChatWindow({
       </Box>
 
       {/* ── Bottom area ── */}
-      {otherUserDeactivated ? (
+      {hasLeftGroup ? (
+        /* You left or were removed from this group — read-only */
+        <Box
+          sx={{
+            px: 2,
+            py: 1.75,
+            borderTop: "1px solid",
+            borderColor: "divider",
+            bgcolor: "background.paper",
+            display: "flex",
+            alignItems: "center",
+            gap: 1,
+          }}
+        >
+          <ExitToApp sx={{ fontSize: 20, color: "#9e9e9e" }} />
+          <Typography variant="body2" color="text.secondary">
+            You left this group. You can still read previous messages.
+          </Typography>
+        </Box>
+      ) : otherUserDeactivated ? (
         /* The other user has been removed from the society — takes priority over
            all other states including pending requests */
         <Box
