@@ -885,6 +885,14 @@ const chatSlice = createSlice({
       delete state.pagination[roomId];
       delete state.unreadCounts[roomId];
     },
+    // Mark a group as left (removed by admin or via socket event) so the room
+    // stays visible in read-only mode with its message history intact.
+    markGroupLeft(state, { payload: roomId }) {
+      const idx = state.rooms.findIndex((r) => r.id === roomId);
+      if (idx !== -1) {
+        state.rooms[idx] = { ...state.rooms[idx], leftGroup: true };
+      }
+    },
     // Remove a deactivated user from the contacts list so they no longer appear
     // in "Add Members" or "Create Group" member pickers. Their existing rooms
     // and messages are unaffected.
@@ -1057,11 +1065,12 @@ const chatSlice = createSlice({
 
     builder.addCase(leaveGroup.fulfilled, (state, { payload }) => {
       const { roomId } = payload;
-      state.rooms = state.rooms.filter((r) => r.id !== roomId);
-      if (state.activeRoomId === roomId) state.activeRoomId = null;
-      delete state.messages[roomId];
-      delete state.pagination[roomId];
-      delete state.unreadCounts[roomId];
+      // Keep the room in state so the user can still read previous messages,
+      // but mark it as left so ChatWindow shows a read-only banner.
+      const idx = state.rooms.findIndex((r) => r.id === roomId);
+      if (idx !== -1) {
+        state.rooms[idx] = { ...state.rooms[idx], leftGroup: true };
+      }
     });
 
     builder.addCase(updateGroupInfo.fulfilled, (state, { payload }) => {
@@ -1117,6 +1126,7 @@ export const {
   setOnlineUsers,
   userOffline,
   removeRoom,
+  markGroupLeft,
   clearChat,
   roomBlockStatusUpdated,
   userDeactivated,

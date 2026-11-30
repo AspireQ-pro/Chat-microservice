@@ -28,6 +28,7 @@ import {
   Block,
   Circle,
   Close,
+  ExitToApp,
   InsertDriveFile,
   MoreVert,
   Send,
@@ -135,22 +136,58 @@ function ChatWindow({
   // ── File queue tray ──
   // Files are staged here; the user can keep adding more before sending.
   const [queuedFiles, setQueuedFiles] = useState([]);
+  const [fileError, setFileError] = useState("");
+
+  const IMAGE_LIMIT = 7 * 1024 * 1024;   // 7 MB
+  const VIDEO_LIMIT = 30 * 1024 * 1024;  // 30 MB
+  const OTHER_LIMIT = 100 * 1024 * 1024; // 100 MB
+
   const addToQueue = useCallback((fileList) => {
     const incoming = Array.from(fileList);
+    const oversized = [];
+    const valid = [];
+
+    for (const file of incoming) {
+      const mime = file.type || "";
+      if (mime.startsWith("image/") && file.size > IMAGE_LIMIT) {
+        oversized.push(`"${file.name}" exceeds the 7 MB image limit`);
+      } else if (mime.startsWith("video/") && file.size > VIDEO_LIMIT) {
+        oversized.push(`"${file.name}" exceeds the 30 MB video limit`);
+      } else if (file.size > OTHER_LIMIT) {
+        oversized.push(`"${file.name}" exceeds the 100 MB file limit`);
+      } else {
+        valid.push(file);
+      }
+    }
+
+    if (oversized.length) {
+      setFileError(oversized.join(". "));
+    } else {
+      setFileError("");
+    }
+
+    if (!valid.length) return;
+
     setQueuedFiles((prev) => {
       // Avoid exact duplicates (same name + size) already in the queue
       const existing = new Set(prev.map((f) => `${f.name}:${f.size}`));
-      const fresh = incoming.filter((f) => !existing.has(`${f.name}:${f.size}`));
+      const fresh = valid.filter((f) => !existing.has(`${f.name}:${f.size}`));
       return [...prev, ...fresh];
     });
   }, []);
   const removeFromQueue = useCallback((idx) => {
     setQueuedFiles((prev) => prev.filter((_, i) => i !== idx));
   }, []);
-  const clearQueue = useCallback(() => setQueuedFiles([]), []);
+  const clearQueue = useCallback(() => {
+    setQueuedFiles([]);
+    setFileError("");
+  }, []);
 
-  // Reset queue whenever the active room changes
-  useEffect(() => { setQueuedFiles([]); }, [activeRoom?.id]);
+  // Reset queue and errors whenever the active room changes
+  useEffect(() => {
+    setQueuedFiles([]);
+    setFileError("");
+  }, [activeRoom?.id]);
 
   // ── Three-dot menu ──
   const [menuAnchor, setMenuAnchor] = useState(null);
@@ -319,6 +356,7 @@ function ChatWindow({
   const isRequestSender  = activeRoom?.requestedById === currentUserId;
   const requestAlreadySent = messages.length > 0 || Boolean(activeRoom?.lastMessageAt);
   const canSendFirstRequest = isPendingRequest && isRequestSender && !requestAlreadySent;
+  const hasLeftGroup = Boolean(activeRoom?.leftGroup);
 
   return (
     <Box
@@ -629,7 +667,26 @@ function ChatWindow({
       </Box>
 
       {/* ── Bottom area ── */}
-      {otherUserDeactivated ? (
+      {hasLeftGroup ? (
+        /* You left or were removed from this group — read-only */
+        <Box
+          sx={{
+            px: 2,
+            py: 1.75,
+            borderTop: "1px solid",
+            borderColor: "divider",
+            bgcolor: "background.paper",
+            display: "flex",
+            alignItems: "center",
+            gap: 1,
+          }}
+        >
+          <ExitToApp sx={{ fontSize: 20, color: "#9e9e9e" }} />
+          <Typography variant="body2" color="text.secondary">
+            You left this group. You can still read previous messages.
+          </Typography>
+        </Box>
+      ) : otherUserDeactivated ? (
         /* The other user has been removed from the society — takes priority over
            all other states including pending requests */
         <Box
@@ -771,6 +828,15 @@ function ChatWindow({
           {!activeContact.isGroup && !allowDirectChat && (
             <Alert severity="warning" sx={{ mb: 1 }}>
               Individual chat is not enabled for this project.
+            </Alert>
+          )}
+          {fileError && (
+            <Alert
+              severity="error"
+              sx={{ mb: 1 }}
+              onClose={() => setFileError("")}
+            >
+              {fileError}
             </Alert>
           )}
           {sendError && (

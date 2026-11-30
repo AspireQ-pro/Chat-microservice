@@ -26,6 +26,7 @@ import {
   userDeactivated,
   userOffline,
   removeRoom,
+  markGroupLeft,
   fetchUsers,
   fetchMyRooms,
   fetchChatNotificationSummary,
@@ -370,9 +371,10 @@ export function useChatHandler() {
     const onGroupUpdated = (p) => dispatch(groupInfoUpdated(p || {}));
     const onMemberRemoved = (p) => {
       if (!p?.roomId || !p?.userId) return;
-      // If we are the one removed, drop the room entirely
+      // If we are the one removed, keep the room visible in read-only mode
+      // so the user can still read previous messages.
       if (p.userId === myChatId) {
-        dispatch(removeRoom(p.roomId));
+        dispatch(markGroupLeft(p.roomId));
       } else {
         dispatch(memberRemovedFromGroup(p));
       }
