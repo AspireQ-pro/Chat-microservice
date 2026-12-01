@@ -12,6 +12,7 @@ import {
 import { useTheme, useMediaQuery } from '@mui/material'
 import { useDispatch } from 'react-redux'
 import { uploadGroupAvatar } from '@/provider/chatSlice'
+import DotLoader from '@/common/DotLoader'
 
 /* ─── helpers ─────────────────────────────────── */
 function initials(name = '') {
@@ -584,7 +585,7 @@ function CreateGroupDialog({
           variant="contained"
           disabled={groupCreating || uploadingAvatar || !groupName.trim()}
           onClick={onCreateGroup}
-          startIcon={(groupCreating || uploadingAvatar) ? <CircularProgress size={16} color="inherit" /> : null}
+          startIcon={null}
           sx={{
             bgcolor: '#2D4A44',
             color: '#fff',
@@ -598,7 +599,7 @@ function CreateGroupDialog({
             '&:disabled': { bgcolor: '#B0BDB9', color: '#fff' },
           }}
         >
-          {groupCreating ? 'Creating…' : 'Create group'}
+          {(groupCreating || uploadingAvatar) ? <DotLoader color="#fff" size={7} gap={5} /> : 'Create group'}
         </Button>
         <Typography variant="caption" color="text.disabled" sx={{ display: 'block', textAlign: 'center', mt: 0.75 }}>
           You can edit these details before creating.
