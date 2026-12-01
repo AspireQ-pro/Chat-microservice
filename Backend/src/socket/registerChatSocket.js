@@ -284,6 +284,21 @@ io.on("connection", (socket) => {
           return socket.emit("error", { message: "Not a member of this room" });
         }
 
+        // A group that dropped below 3 members because a member voluntarily left
+        // is treated as inactive — no one can send messages until the group is
+        // restored to at least 3 members.
+        if (room.isGroup && members.length < 3) {
+          socket.emit("message_ack", {
+            clientId: clientId || null,
+            status: "failed",
+            error: "This group has too few members to chat. Add more members to continue.",
+          });
+          return socket.emit("error", {
+            message: "This group has too few members to chat. Add more members to continue.",
+            clientId: clientId || null,
+          });
+        }
+
         // If the group is restricted to admin-only messaging, reject non-admins.
         // Allow: global admins (via ChatUser.role), the group creator, or any
         // member promoted to admin (ChatRoomMember.role === 'admin').
