@@ -259,11 +259,19 @@ function ChatWindow({
   const otherUserDeactivated = !activeContact?.isGroup && Boolean(activeRoom?.otherUserDeactivated);
   const isBlocked     = blockedByMe || blockedByThem || otherUserDeactivated;
 
+  // A group with fewer than 3 members (someone voluntarily left) cannot exchange messages.
+  const tooFewMembers = Boolean(
+    activeContact?.isGroup &&
+    activeRoom?.members &&
+    activeRoom.members.length < 3,
+  );
+
   // Consolidated disabled flags
   const attachDisabled =
     !activeRoom?.id ||
     uploadingFile ||
     adminOnlyBlocked ||
+    tooFewMembers ||
     isBlocked ||
     chatFeatureDisabled ||
     socketConnected === false;
@@ -272,11 +280,12 @@ function ChatWindow({
     sendingFirstMessage ||
     uploadingFile ||
     adminOnlyBlocked ||
+    tooFewMembers ||
     isBlocked ||
     chatFeatureDisabled;
 
   const sendDisabled = (!input.trim() && queuedFiles.length === 0) || inputDisabled;
-  const sendQueueDisabled = uploadingFile || queuedFiles.length === 0 || adminOnlyBlocked || isBlocked || chatFeatureDisabled || socketConnected === false;
+  const sendQueueDisabled = uploadingFile || queuedFiles.length === 0 || adminOnlyBlocked || tooFewMembers || isBlocked || chatFeatureDisabled || socketConnected === false;
 
   // Drag-and-drop handlers
   const handleDragOver = useCallback((e) => {
@@ -823,6 +832,11 @@ function ChatWindow({
           {activeContact.isGroup && allowGroupChat && adminOnlyBlocked && (
             <Alert severity="info" sx={{ mb: 1 }}>
               Only the group admin can send messages in this group.
+            </Alert>
+          )}
+          {activeContact.isGroup && allowGroupChat && tooFewMembers && (
+            <Alert severity="warning" sx={{ mb: 1 }}>
+              Messaging is paused — this group needs at least 3 members. Ask a group admin to add more members.
             </Alert>
           )}
           {!activeContact.isGroup && !allowDirectChat && (
