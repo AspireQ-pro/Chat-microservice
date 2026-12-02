@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { useSelector } from 'react-redux'
 import {
   Box, Typography, Button, IconButton, TextField, Tooltip,
-  CircularProgress,
+  CircularProgress, Snackbar,
 } from '@mui/material'
 import { API_BASE } from '../features/media/upload'
 import {
@@ -72,6 +72,12 @@ function authFetch(url, token) {
   } catch { /* ignore */ }
   return fetch(url, { headers })
 }
+
+/* ─── Module-level staging slot for non-image file copy ─────────────────────
+   The Clipboard API only accepts image/* types as ClipboardItem blobs. For
+   other files we synthesise a paste event carrying a DataTransfer; the
+   ChatWindow onPaste handler picks it up via clipboardData.files. ────────── */
+let pendingPasteFile = null
 
 /* ─── Main component ──────────────────────────────────────────────────────── */
 function MessageBubble({ message, onRetry, onEdit, onDelete, onOpenMedia, isAdmin }) {
@@ -216,6 +222,45 @@ function MessageBubble({ message, onRetry, onEdit, onDelete, onOpenMedia, isAdmi
 
   /* ── Explicit download — uses downloadFile() from fileOpener ── */
   const [downloading, setDownloading] = useState(false)
+
+  /* ── Copy file to clipboard ── */
+  const [copySnack, setCopySnack] = useState('')  // '' = hidden, else message text
+
+  const handleCopyFile = useCallback(async () => {
+    const url = proxyUrl()
+    if (!url) return
+    try {
+      const res = await authFetch(url, token)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const blob = await res.blob()
+      const mimeType = message.mimeType || blob.type || 'application/octet-stream'
+      const fileName = message.fileName || 'file'
+
+      // ClipboardItem only supports a small set of MIME types in most browsers.
+      // For images we write the actual blob; for everything else we fall back to
+      // placing a File into a DataTransfer and triggering a synthetic paste,
+      // which surfaces in ChatWindow's onPaste handler as clipboardData.files.
+      if (typeof ClipboardItem !== 'undefined' && mimeType.startsWith('image/')) {
+        const namedFile = new File([blob], fileName, { type: mimeType })
+        await navigator.clipboard.write([new ClipboardItem({ [mimeType]: namedFile })])
+        setCopySnack('Image copied — paste into any chat')
+      } else {
+        // For non-image files the Clipboard API won't accept arbitrary MIME types,
+        // so we store the blob in a module-level variable and trigger a fake paste
+        // event on the currently focused element (the chat TextField).
+        // The onPaste handler in ChatWindow picks it up via clipboardData.files.
+        pendingPasteFile = new File([blob], fileName, { type: mimeType })
+        const dt = new DataTransfer()
+        dt.items.add(pendingPasteFile)
+        const target = document.activeElement || document.body
+        target.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }))
+        setCopySnack('File queued — switch to a chat and it will appear in the queue')
+      }
+    } catch (err) {
+      console.warn('[MessageBubble] copy file error', err)
+      setCopySnack('Could not copy file')
+    }
+  }, [proxyUrl, token, message.mimeType, message.fileName])
   const handleDownload = useCallback(async (e) => {
     e?.stopPropagation()
     if (downloading) return
@@ -320,7 +365,6 @@ function MessageBubble({ message, onRetry, onEdit, onDelete, onOpenMedia, isAdmi
           boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
           overflow: 'hidden',
           cursor: !message.isDeleted && !message.id?.startsWith('optimistic-') ? 'context-menu' : 'default',
-          userSelect: 'none',
         }}
       >
         {/* Sender name in group chats — shown on both normal and deleted messages */}
@@ -632,6 +676,16 @@ function MessageBubble({ message, onRetry, onEdit, onDelete, onOpenMedia, isAdmi
         canDownload={(isImage || isFile) && Boolean(message.fileUrl)}
         downloadLabel={isImage ? 'Save image' : 'Download'}
         onDownload={handleDownload}
+        canCopyFile={Boolean(message.fileUrl) && !message.isDeleted}
+        onCopyFile={handleCopyFile}
+      />
+
+      <Snackbar
+        open={Boolean(copySnack)}
+        autoHideDuration={3000}
+        onClose={() => setCopySnack('')}
+        message={copySnack}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       />
     </Box>
   )
