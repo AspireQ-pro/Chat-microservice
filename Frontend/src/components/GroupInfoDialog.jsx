@@ -599,13 +599,10 @@ function GroupInfoDialog({
         {(() => {
           const adminCount = members.filter((m) => m.role === 'admin').length
           const isLastAdmin = isAdmin && adminCount <= 1
-          // A group must keep at least 3 members — leaving from exactly 3 would drop it to 2.
-          const tooFewAfterLeave = members.length <= 3
-          const leaveBlocked = isLastAdmin || tooFewAfterLeave
+          // Only block leaving when the user is the sole admin — anyone else can leave freely.
+          const leaveBlocked = isLastAdmin
           const leaveTooltip = isLastAdmin
             ? 'Promote another member to admin before leaving'
-            : tooFewAfterLeave
-            ? 'A group must have at least 3 members. Add more members or delete the group.'
             : ''
           return (
             <Box sx={{ px: 2.5, pt: 1.5, pb: 3 }}>
@@ -641,11 +638,6 @@ function GroupInfoDialog({
               {isLastAdmin && (
                 <Typography variant="caption" sx={{ display: 'block', mt: 0.75, color: 'text.secondary', textAlign: 'center' }}>
                   You're the only admin. Promote someone before leaving.
-                </Typography>
-              )}
-              {!isLastAdmin && tooFewAfterLeave && (
-                <Typography variant="caption" sx={{ display: 'block', mt: 0.75, color: 'text.secondary', textAlign: 'center' }}>
-                  A group must have at least 3 members. Add more members or delete the group.
                 </Typography>
               )}
             </Box>
