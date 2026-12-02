@@ -2,7 +2,7 @@ import React from 'react'
 import {
   Menu, MenuItem, ListItemIcon, ListItemText,
 } from '@mui/material'
-import { Delete, DeleteOutline, Download, Edit } from '@mui/icons-material'
+import { Delete, DeleteOutline, Download, Edit, ContentCopy } from '@mui/icons-material'
 
 function MessageActionsMenu({
   anchorEl,
@@ -15,6 +15,8 @@ function MessageActionsMenu({
   canDownload = false,
   downloadLabel = 'Download',
   onDownload,
+  canCopyFile = false,
+  onCopyFile,
 }) {
   return (
     <Menu
@@ -43,6 +45,15 @@ function MessageActionsMenu({
         >
           <ListItemIcon sx={{ minWidth: 'auto' }}><Download sx={{ fontSize: 17, color: '#3C4F4A' }} /></ListItemIcon>
           <ListItemText primary={downloadLabel} primaryTypographyProps={{ fontSize: '0.875rem', fontWeight: 500 }} />
+        </MenuItem>
+      )}
+      {canCopyFile && (
+        <MenuItem
+          onClick={() => { onClose(); onCopyFile?.() }}
+          sx={{ gap: 1, py: 1, px: 1.75, borderRadius: '8px', mx: 0.5, '&:hover': { bgcolor: '#f0f5f4' } }}
+        >
+          <ListItemIcon sx={{ minWidth: 'auto' }}><ContentCopy sx={{ fontSize: 17, color: '#3C4F4A' }} /></ListItemIcon>
+          <ListItemText primary="Copy file" primaryTypographyProps={{ fontSize: '0.875rem', fontWeight: 500 }} />
         </MenuItem>
       )}
       <MenuItem

@@ -984,6 +984,13 @@ function ChatWindow({
               }
               value={input}
               onChange={(event) => setInput(event.target.value)}
+              onPaste={(e) => {
+                const files = Array.from(e.clipboardData?.files || []);
+                if (files.length > 0) {
+                  e.preventDefault();
+                  addToQueue(files);
+                }
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && queuedFiles.length > 0 && !input.trim()) {
                   e.preventDefault();
