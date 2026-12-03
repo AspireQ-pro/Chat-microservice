@@ -1,5 +1,6 @@
 import React, { useRef, useState, useCallback, useEffect, useMemo } from "react";
-import { useSelector } from "react-redux";
+import { useSelector, useDispatch } from "react-redux";
+import { deleteGroup } from "@/provider/chatSlice";
 import {
   Alert,
   Avatar,
@@ -112,12 +113,14 @@ function ChatWindow({
   onUnblockUser,
   socketConnected,
 }) {
+  const dispatch = useDispatch();
   const fileInputRef = useRef(null);
   const user = useSelector((s) => s.auth.user);
   const allowGroupChat = Boolean(user?.allowGroupChat);
   const allowDirectChat = Boolean(user?.allowDirectChat);
   const isAdmin = Boolean(user?.role) && user.role.toLowerCase().includes("admin");
   const token = useSelector((s) => s.auth.token);
+  const [deletingGroup, setDeletingGroup] = useState(false);
 
   // ── Media lightbox — in-app carousel for images and videos (replaces
   //    opening media in a browser tab) ──
@@ -265,6 +268,27 @@ function ChatWindow({
     activeRoom?.members &&
     activeRoom.members.length < 3,
   );
+
+  // Only the admin left in the group (< 2 members) — allow delete
+  const onlyAdminLeft = Boolean(
+    activeContact?.isGroup &&
+    activeRoom?.members &&
+    activeRoom.members.length < 2 &&
+    isGroupAdmin,
+  );
+
+  const handleDeleteGroup = async () => {
+    if (!activeRoom?.id || !window.confirm('Delete this group permanently?')) return;
+    setDeletingGroup(true);
+    try {
+      await dispatch(deleteGroup(activeRoom.id)).unwrap();
+      // The group will be removed from state via the reducer
+    } catch (err) {
+      alert(typeof err === 'string' ? err : err?.message || 'Failed to delete group');
+    } finally {
+      setDeletingGroup(false);
+    }
+  };
 
   // Consolidated disabled flags
   const attachDisabled =
@@ -835,8 +859,26 @@ function ChatWindow({
             </Alert>
           )}
           {activeContact.isGroup && allowGroupChat && tooFewMembers && (
-            <Alert severity="warning" sx={{ mb: 1 }}>
-              Messaging is paused — this group needs at least 3 members. Ask a group admin to add more members.
+            <Alert
+              severity="warning"
+              sx={{ mb: 1 }}
+              action={
+                onlyAdminLeft ? (
+                  <Button
+                    color="error"
+                    size="small"
+                    disabled={deletingGroup}
+                    onClick={handleDeleteGroup}
+                    sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}
+                  >
+                    {deletingGroup ? 'Deleting…' : 'Delete Group'}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {isGroupAdmin
+                ? "This group needs at least 3 members. Add more members to continue or delete the group."
+                : "Messaging is paused — this group needs at least 3 members. Ask a group admin to add more members."}
             </Alert>
           )}
           {!activeContact.isGroup && !allowDirectChat && (
