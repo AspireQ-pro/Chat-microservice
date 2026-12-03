@@ -262,18 +262,20 @@ function ChatWindow({
   const otherUserDeactivated = !activeContact?.isGroup && Boolean(activeRoom?.otherUserDeactivated);
   const isBlocked     = blockedByMe || blockedByThem || otherUserDeactivated;
 
-  // A group with fewer than 3 members (someone voluntarily left) cannot exchange messages.
+  // A group with fewer than 3 active (non-deactivated) members cannot exchange messages.
+  // Deactivated members remain in the room's member list in state but must not
+  // count toward the minimum, matching the backend's send_message check.
   const tooFewMembers = Boolean(
     activeContact?.isGroup &&
     activeRoom?.members &&
-    activeRoom.members.length < 3,
+    activeRoom.members.filter((m) => !m.user?.deletedAt).length < 3,
   );
 
-  // Only the admin left in the group (< 2 members) — allow delete
+  // Only the admin left in the group (< 2 active members) — allow delete
   const onlyAdminLeft = Boolean(
     activeContact?.isGroup &&
     activeRoom?.members &&
-    activeRoom.members.length < 2 &&
+    activeRoom.members.filter((m) => !m.user?.deletedAt).length < 2 &&
     isGroupAdmin,
   );
 
