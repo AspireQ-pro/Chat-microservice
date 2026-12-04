@@ -255,8 +255,10 @@ export function useChatHandler() {
 
   const headerStatus = (() => {
     if (!activeContact) return "";
-    if (activeContact.isGroup)
-      return `${activeRoom?.members?.length ?? 0} members`;
+    if (activeContact.isGroup) {
+      const activeMemberCount = activeRoom?.members?.filter((m) => !m.user?.deletedAt).length ?? 0;
+      return `${activeMemberCount} member${activeMemberCount !== 1 ? 's' : ''}`;
+    }
     if (activeContact.online) return "Online";
     const seen = lastSeen[activeContact.id] || activeContact.lastSeenAt;
     return formatLastSeen(seen) || "Offline";
