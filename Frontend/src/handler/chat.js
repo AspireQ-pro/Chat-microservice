@@ -379,6 +379,12 @@ export function useChatHandler() {
         dispatch(memberRemovedFromGroup(p));
       }
     };
+    // member_left fires when someone voluntarily exits the group.
+    // Treat it the same as member_removed from the remaining members' perspective.
+    const onMemberLeft = (p) => {
+      if (!p?.roomId || !p?.userId) return;
+      dispatch(memberRemovedFromGroup(p));
+    };
     const onMemberPromoted = (p) => {
       if (!p?.roomId || !p?.userId) return;
       dispatch(memberPromotedToAdmin(p));
@@ -420,6 +426,7 @@ export function useChatHandler() {
     socket.on("group_created", onGroupCreated);
     socket.on("group_updated", onGroupUpdated);
     socket.on("member_removed", onMemberRemoved);
+    socket.on("member_left", onMemberLeft);
     socket.on("member_promoted", onMemberPromoted);
     socket.on("user_blocked", onUserBlocked);
     socket.on("user_unblocked", onUserUnblocked);
@@ -443,6 +450,7 @@ export function useChatHandler() {
       socket.off("group_created", onGroupCreated);
       socket.off("group_updated", onGroupUpdated);
       socket.off("member_removed", onMemberRemoved);
+      socket.off("member_left", onMemberLeft);
       socket.off("member_promoted", onMemberPromoted);
       socket.off("user_blocked", onUserBlocked);
       socket.off("user_unblocked", onUserUnblocked);

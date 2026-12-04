@@ -1,6 +1,6 @@
 import React, { useRef, useState, useCallback, useEffect, useMemo } from "react";
 import { useSelector, useDispatch } from "react-redux";
-import { deleteGroup } from "@/provider/chatSlice";
+import { deleteGroup, removeRoom } from "@/provider/chatSlice";
 import {
   Alert,
   Avatar,
@@ -29,6 +29,7 @@ import {
   Block,
   Circle,
   Close,
+  DeleteForever,
   ExitToApp,
   InsertDriveFile,
   MoreVert,
@@ -121,6 +122,8 @@ function ChatWindow({
   const isAdmin = Boolean(user?.role) && user.role.toLowerCase().includes("admin");
   const token = useSelector((s) => s.auth.token);
   const [deletingGroup, setDeletingGroup] = useState(false);
+  const [dismissGroupDialogOpen, setDismissGroupDialogOpen] = useState(false);
+  const [deleteGroupDialogOpen, setDeleteGroupDialogOpen] = useState(false);
 
   // ── Media lightbox — in-app carousel for images and videos (replaces
   //    opening media in a browser tab) ──
@@ -280,15 +283,15 @@ function ChatWindow({
   );
 
   const handleDeleteGroup = async () => {
-    if (!activeRoom?.id || !window.confirm('Delete this group permanently?')) return;
+    if (!activeRoom?.id) return;
     setDeletingGroup(true);
     try {
       await dispatch(deleteGroup(activeRoom.id)).unwrap();
-      // The group will be removed from state via the reducer
     } catch (err) {
       alert(typeof err === 'string' ? err : err?.message || 'Failed to delete group');
     } finally {
       setDeletingGroup(false);
+      setDeleteGroupDialogOpen(false);
     }
   };
 
@@ -703,24 +706,82 @@ function ChatWindow({
 
       {/* ── Bottom area ── */}
       {hasLeftGroup ? (
-        /* You left or were removed from this group — read-only */
-        <Box
-          sx={{
-            px: 2,
-            py: 1.75,
-            borderTop: "1px solid",
-            borderColor: "divider",
-            bgcolor: "background.paper",
-            display: "flex",
-            alignItems: "center",
-            gap: 1,
-          }}
-        >
-          <ExitToApp sx={{ fontSize: 20, color: "#9e9e9e" }} />
-          <Typography variant="body2" color="text.secondary">
-            You left this group. You can still read previous messages.
-          </Typography>
-        </Box>
+        /* You left or were removed — read-only with option to delete the chat */
+        <>
+          <Box
+            sx={{
+              px: 2,
+              py: 1.25,
+              borderTop: "1px solid",
+              borderColor: "divider",
+              bgcolor: "background.paper",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 1,
+            }}
+          >
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+              <ExitToApp sx={{ fontSize: 20, color: "#9e9e9e" }} />
+              <Typography variant="body2" color="text.secondary">
+                You are no longer in this group. You can still read previous messages.
+              </Typography>
+            </Box>
+            <Button
+              size="small"
+              color="error"
+              variant="outlined"
+              startIcon={<DeleteForever sx={{ fontSize: "1rem !important" }} />}
+              onClick={() => setDismissGroupDialogOpen(true)}
+              sx={{
+                textTransform: "none",
+                fontSize: "0.75rem",
+                flexShrink: 0,
+                borderRadius: 1.5,
+                py: 0.4,
+                px: 1.25,
+              }}
+            >
+              Delete Chat
+            </Button>
+          </Box>
+
+          {/* Confirm dismiss dialog */}
+          <Dialog
+            open={dismissGroupDialogOpen}
+            onClose={() => setDismissGroupDialogOpen(false)}
+            PaperProps={{ sx: { borderRadius: 3, px: 1 } }}
+          >
+            <DialogTitle sx={{ fontWeight: 700, pb: 0.5 }}>Delete this chat?</DialogTitle>
+            <DialogContent>
+              <DialogContentText>
+                This will remove the group and its message history from your view. Other members are not affected.
+              </DialogContentText>
+            </DialogContent>
+            <DialogActions sx={{ pb: 2, px: 3, gap: 1 }}>
+              <Button
+                onClick={() => setDismissGroupDialogOpen(false)}
+                variant="outlined"
+                size="small"
+                sx={{ textTransform: "none", borderRadius: 1.5 }}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={() => {
+                  setDismissGroupDialogOpen(false);
+                  dispatch(removeRoom(activeRoom.id));
+                }}
+                variant="contained"
+                color="error"
+                size="small"
+                sx={{ textTransform: "none", borderRadius: 1.5 }}
+              >
+                Delete
+              </Button>
+            </DialogActions>
+          </Dialog>
+        </>
       ) : otherUserDeactivated ? (
         /* The other user has been removed from the society — takes priority over
            all other states including pending requests */
@@ -870,7 +931,7 @@ function ChatWindow({
                     color="error"
                     size="small"
                     disabled={deletingGroup}
-                    onClick={handleDeleteGroup}
+                    onClick={() => setDeleteGroupDialogOpen(true)}
                     sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}
                   >
                     {deletingGroup ? 'Deleting…' : 'Delete Group'}
@@ -1184,6 +1245,42 @@ function ChatWindow({
         onClose={() => setLightboxStart(null)}
         token={token}
       />
+
+      {/* ── Delete group confirmation dialog (admin only) ── */}
+      <Dialog
+        open={deleteGroupDialogOpen}
+        onClose={() => !deletingGroup && setDeleteGroupDialogOpen(false)}
+        PaperProps={{ sx: { borderRadius: 3, px: 1 } }}
+      >
+        <DialogTitle sx={{ fontWeight: 700, pb: 0.5 }}>Delete this group?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            This will permanently delete the group and all its messages for every member. This action cannot be undone.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions sx={{ pb: 2, px: 3, gap: 1 }}>
+          <Button
+            onClick={() => setDeleteGroupDialogOpen(false)}
+            variant="outlined"
+            size="small"
+            disabled={deletingGroup}
+            sx={{ textTransform: "none", borderRadius: 1.5 }}
+          >
+            Cancel
+          </Button>
+          <Button
+            onClick={handleDeleteGroup}
+            variant="contained"
+            color="error"
+            size="small"
+            disabled={deletingGroup}
+            startIcon={deletingGroup ? <CircularProgress size={14} color="inherit" /> : null}
+            sx={{ textTransform: "none", borderRadius: 1.5 }}
+          >
+            {deletingGroup ? "Deleting…" : "Delete"}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

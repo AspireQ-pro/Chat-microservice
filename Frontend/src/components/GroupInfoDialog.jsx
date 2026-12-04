@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react'
 import {
   Box, Typography, Avatar, TextField, Button,
-  CircularProgress, Alert, Dialog, Slide,
+  CircularProgress, Alert, Dialog, DialogActions, DialogContent,
+  DialogContentText, DialogTitle, Slide,
   IconButton, InputAdornment, Chip, Divider, Tooltip,
   Snackbar,
 } from '@mui/material'
@@ -66,6 +67,7 @@ function GroupInfoDialog({
 
   /* ── Derived data ── */
   const members = room?.members || []
+  const activeMembers = members.filter((m) => !m.user?.deletedAt)
   const createdById = room?.createdById || null
   // isAdmin: true if the current user has the 'admin' role in this group's members list.
   // Falls back to createdById check for rooms not yet migrated.
@@ -96,6 +98,7 @@ function GroupInfoDialog({
   const [removingId, setRemovingId] = useState(null)
   const [leaving, setLeaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [actionError, setActionError] = useState('')
 
   /* ── Promote to admin state ── */
@@ -254,6 +257,7 @@ function GroupInfoDialog({
     setActionError('')
     try {
       await dispatch(deleteGroup(room.id)).unwrap()
+      setDeleteConfirmOpen(false)
       onClose()
     } catch (err) {
       setActionError(typeof err === 'string' ? err : err?.message || 'Failed to delete group')
@@ -365,7 +369,7 @@ function GroupInfoDialog({
             color="text.secondary"
             sx={{ mt: 0.25 }}
           >
-            Group · {members.length} member{members.length !== 1 ? 's' : ''}
+            Group · {activeMembers.length} member{activeMembers.length !== 1 ? 's' : ''}
           </Typography>
         </Box>
 
@@ -387,7 +391,7 @@ function GroupInfoDialog({
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
               <People sx={{ fontSize: 16, color: '#3C4F4A' }} />
               <Typography variant="body2" fontWeight={700} color="#172A26">
-                {members.length} member{members.length !== 1 ? 's' : ''}
+                {activeMembers.length} member{activeMembers.length !== 1 ? 's' : ''}
               </Typography>
             </Box>
             {isOwner && (
@@ -420,9 +424,8 @@ function GroupInfoDialog({
                 size="small"
                 variant="outlined"
                 color="error"
-                startIcon={deleting ? <CircularProgress size={12} color="inherit" /> : <DeleteForever sx={{ fontSize: '1rem !important' }} />}
-                disabled={deleting}
-                onClick={handleDeleteGroup}
+                startIcon={<DeleteForever sx={{ fontSize: '1rem !important' }} />}
+                onClick={() => setDeleteConfirmOpen(true)}
                 sx={{
                   textTransform: 'none',
                   fontSize: '0.75rem',
@@ -474,7 +477,7 @@ function GroupInfoDialog({
                 const isRemoving = removingId === m.userId
                 const isPromoting = promotingId === m.userId
                 // Society-deleted users: keep visible but suppress all action
-                // buttons and replace the role chip with "Not a member".
+                // buttons and replace the role chip with "Deleted user".
                 const isDeactivated = Boolean(user.deletedAt)
 
                 return (
@@ -511,7 +514,7 @@ function GroupInfoDialog({
                           </Typography>
                           {isDeactivated ? (
                             <Chip
-                              label="Not a member"
+                              label="Deleted user"
                               size="small"
                               sx={{
                                 height: 18,
@@ -1117,6 +1120,42 @@ function GroupInfoDialog({
       </Box>
       {Toast}
       {AvatarLightbox}
+
+      {/* ── Delete group confirmation dialog ── */}
+      <Dialog
+        open={deleteConfirmOpen}
+        onClose={() => !deleting && setDeleteConfirmOpen(false)}
+        PaperProps={{ sx: { borderRadius: 3, px: 1 } }}
+      >
+        <DialogTitle sx={{ fontWeight: 700, pb: 0.5 }}>Delete this group?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            This will permanently delete the group and all its messages for everyone. This action cannot be undone.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions sx={{ pb: 2, px: 3, gap: 1 }}>
+          <Button
+            onClick={() => setDeleteConfirmOpen(false)}
+            variant="outlined"
+            size="small"
+            disabled={deleting}
+            sx={{ textTransform: 'none', borderRadius: 1.5 }}
+          >
+            Cancel
+          </Button>
+          <Button
+            onClick={handleDeleteGroup}
+            variant="contained"
+            color="error"
+            size="small"
+            disabled={deleting}
+            startIcon={deleting ? <CircularProgress size={14} color="inherit" /> : null}
+            sx={{ textTransform: 'none', borderRadius: 1.5 }}
+          >
+            {deleting ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Dialog>
   )
 }
