@@ -900,10 +900,23 @@ const chatSlice = createSlice({
     userDeactivated(state, { payload: { userId } }) {
       if (!userId) return;
       state.contacts = state.contacts.filter((c) => c.id !== userId);
-      // Mark every direct room where this user is the other party so ChatWindow
-      // can disable sending without hiding the room or its history.
       state.rooms = state.rooms.map((r) => {
-        if (r.isGroup) return r;
+        if (r.isGroup) {
+          // Update the member's deletedAt inside every group so GroupInfoDialog
+          // immediately shows "Deleted user" and the active member count drops —
+          // no page reload needed.
+          if (!r.members?.some((m) => m.userId === userId)) return r;
+          return {
+            ...r,
+            members: r.members.map((m) =>
+              m.userId === userId
+                ? { ...m, user: { ...m.user, deletedAt: new Date().toISOString() } }
+                : m,
+            ),
+          };
+        }
+        // Mark every direct room where this user is the other party so ChatWindow
+        // can disable sending without hiding the room or its history.
         const isOtherParty = r.members?.some((m) => m.userId === userId);
         if (!isOtherParty) return r;
         return { ...r, otherUserDeactivated: true };
