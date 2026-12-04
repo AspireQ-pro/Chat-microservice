@@ -106,7 +106,7 @@ function GroupItem({ room, active, unread = 0, onClick, onInfoClick }) {
               lineHeight: 1.3,
             }}
           >
-            {room.lastMessagePreview || `${room.members?.length ?? 0} members`}
+            {room.lastMessagePreview || `${room.members?.filter((m) => !m.user?.deletedAt).length ?? 0} members`}
           </Typography>
           {unread > 0 && (
             <Box
