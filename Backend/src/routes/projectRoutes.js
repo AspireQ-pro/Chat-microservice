@@ -340,16 +340,21 @@ app.post(
       });
       deactivated = result.count;
       // Kick sockets and broadcast deactivation for each removed user.
-      if (io && toDeactivate.length) {
+      // Also auto-promote a new group admin in any group where the deactivated
+      // user was the sole admin, so groups are never left unmanageable.
+      if (toDeactivate.length) {
         for (const { id: chatUserId } of toDeactivate) {
-          io.to(`user:${chatUserId}`).emit("account_deactivated", {
-            userId: chatUserId,
-          });
-          io.to(`project:${req.project.id}`).emit("user_deactivated", {
-            userId: chatUserId,
-          });
-          const sockets = await io.in(`user:${chatUserId}`).fetchSockets();
-          for (const s of sockets) s.disconnect(true);
+          await autoPromoteAfterDeactivation(req.project.id, chatUserId);
+          if (io) {
+            io.to(`user:${chatUserId}`).emit("account_deactivated", {
+              userId: chatUserId,
+            });
+            io.to(`project:${req.project.id}`).emit("user_deactivated", {
+              userId: chatUserId,
+            });
+            const sockets = await io.in(`user:${chatUserId}`).fetchSockets();
+            for (const s of sockets) s.disconnect(true);
+          }
         }
       }
     }
@@ -370,6 +375,84 @@ app.post(
 // Idempotent — deleting an unknown or already-deleted user is a no-op. This is
 // a soft delete: the ChatUser row and its message history are retained so old
 // conversations stay readable; re-syncing the same externalUserId reactivates it.
+
+// ─── Auto-promote the earliest active non-admin member to admin in every group
+// where the given userId was the sole admin. Called after a user is deactivated
+// so groups are never left without someone who can manage them.
+// Emits `member_promoted` and `group_updated` to all group members in real-time.
+async function autoPromoteAfterDeactivation(projectId, deactivatedUserId) {
+  // Find all groups where this user holds the admin role.
+  const adminMemberships = await prisma.chatRoomMember.findMany({
+    where: {
+      userId: deactivatedUserId,
+      role: 'admin',
+      room: { projectId, isGroup: true },
+    },
+    select: { roomId: true },
+  });
+
+  for (const { roomId } of adminMemberships) {
+    // Load all members of this group with their deactivation status.
+    const allMembers = await prisma.chatRoomMember.findMany({
+      where: { roomId },
+      select: {
+        userId: true,
+        role: true,
+        joinedAt: true,
+        user: { select: { deletedAt: true } },
+      },
+    });
+
+    // Check whether any other active admin already exists.
+    const otherActiveAdmins = allMembers.filter(
+      (m) => m.userId !== deactivatedUserId &&
+             m.role === 'admin' &&
+             !m.user?.deletedAt,
+    );
+    if (otherActiveAdmins.length > 0) continue; // group is still covered
+
+    // Pick the earliest active non-admin member (by joinedAt, then userId for
+    // determinism) to become the new admin.
+    const candidates = allMembers
+      .filter(
+        (m) => m.userId !== deactivatedUserId &&
+               m.role !== 'admin' &&
+               !m.user?.deletedAt,
+      )
+      .sort((a, b) => {
+        const dt = new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime();
+        return dt !== 0 ? dt : (a.userId < b.userId ? -1 : 1);
+      });
+
+    if (candidates.length === 0) continue; // nobody left to promote
+
+    const newAdminId = candidates[0].userId;
+
+    await prisma.chatRoomMember.update({
+      where: { roomId_userId: { roomId, userId: newAdminId } },
+      data: { role: 'admin' },
+    });
+
+    // Re-fetch the full room for serialization.
+    const updatedRoom = await prisma.chatRoom.findFirst({
+      where: { id: roomId },
+      include: { members: { include: { user: true } } },
+    });
+    if (!updatedRoom) continue;
+
+    // Notify all group members in real-time.
+    for (const m of updatedRoom.members) {
+      const memberRoom = await serializeRoomForUser(updatedRoom, m.userId);
+      io.to(`user:${m.userId}`).emit('member_promoted', {
+        roomId,
+        userId: newAdminId,
+        role: 'admin',
+        room: memberRoom,
+      });
+    }
+  }
+}
+
 app.delete(
   `${API_BASE}/users/:externalUserId`,
   resolveProject,
@@ -392,6 +475,9 @@ app.delete(
         where: { id: chatUser.id },
         data: { deletedAt: new Date() },
       });
+      // Auto-promote a new group admin in every group where this user was the
+      // sole admin, so those groups are never left unmanageable.
+      await autoPromoteAfterDeactivation(req.project.id, chatUser.id);
       // Kick any active socket connections for this user and notify all
       // project members so their contact/member lists update immediately.
       if (io) {

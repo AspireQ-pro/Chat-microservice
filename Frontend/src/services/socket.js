@@ -35,11 +35,27 @@ export function connectSocket(token) {
   socket.on('connect_error', (err) => {
     console.error('Socket connection error:', err.message)
     // If the server explicitly rejects authentication (wrong secret, expired
-    // token), stop retrying — polling fallback in chat.js will take over.
-    if (err.message === 'Authentication required' || err.message === 'Invalid token') {
+    // token, or deactivated account), stop retrying — polling fallback in
+    // chat.js will take over for auth errors; deactivated accounts should
+    // fall back to the society login page.
+    if (
+      err.message === 'Authentication required' ||
+      err.message === 'Invalid token' ||
+      err.message === 'Account has been deactivated'
+    ) {
       console.warn('Socket auth failed — real-time disabled; falling back to polling')
       socket.io.opts.reconnection = false
     }
+  })
+
+  // The server emits `account_deactivated` to the user's own socket room when
+  // Society Management removes them. Reload the page so the society system's
+  // own auth guard can redirect them out cleanly.
+  socket.on('account_deactivated', () => {
+    console.warn('Account deactivated — reloading')
+    socket.io.opts.reconnection = false
+    socket.disconnect()
+    window.location.reload()
   })
 
   return socket

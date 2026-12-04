@@ -277,17 +277,37 @@ io.on("connection", (socket) => {
           where: { roomId },
           select: {
             userId: true,
-            user: { select: { externalUserId: true, name: true } },
+            user: { select: { externalUserId: true, name: true, deletedAt: true } },
           },
         });
         if (!members.some((member) => member.userId === senderId)) {
           return socket.emit("error", { message: "Not a member of this room" });
         }
 
-        // A group that dropped below 3 members because a member voluntarily left
-        // is treated as inactive — no one can send messages until the group is
-        // restored to at least 3 members.
-        if (room.isGroup && members.length < 3) {
+        // Block deactivated (society-removed) users from sending any message.
+        // The socket middleware catches them on reconnect, but a user whose account
+        // is deleted while they are already connected can otherwise still send.
+        const senderMember = members.find((m) => m.userId === senderId);
+        if (senderMember?.user?.deletedAt) {
+          socket.emit("message_ack", {
+            clientId: clientId || null,
+            status: "failed",
+            error: "Your account has been removed. You cannot send messages.",
+          });
+          return socket.emit("error", {
+            message: "Your account has been removed. You cannot send messages.",
+            clientId: clientId || null,
+          });
+        }
+
+        // For the minimum-member check, only count active (non-deactivated) members
+        // so a deactivated user does not keep a group artificially "alive".
+        const activeMembers = members.filter((m) => !m.user?.deletedAt);
+
+        // A group that dropped below 3 active members because a member voluntarily
+        // left (or was deactivated) is treated as inactive — no one can send
+        // messages until the group is restored to at least 3 active members.
+        if (room.isGroup && activeMembers.length < 3) {
           socket.emit("message_ack", {
             clientId: clientId || null,
             status: "failed",
