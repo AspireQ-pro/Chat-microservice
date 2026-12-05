@@ -600,8 +600,13 @@ function GroupInfoDialog({
             Blocked only when the current user is the sole remaining admin
             (leaving would make the group unmanageable). */}
         {(() => {
-          const adminCount = members.filter((m) => m.role === 'admin').length
-          const isLastAdmin = isAdmin && adminCount <= 1
+          // Only count active admins — a society-deactivated "admin" cannot
+          // manage the group, so the current admin is effectively the last one.
+          const adminCount = members.filter(
+            (m) => m.role === 'admin' && !m.user?.deletedAt
+          ).length
+          const iAmAdmin = isAdmin && !myMembership?.user?.deletedAt
+          const isLastAdmin = iAmAdmin && adminCount <= 1
           // Only block leaving when the user is the sole admin — anyone else can leave freely.
           const leaveBlocked = isLastAdmin
           const leaveTooltip = isLastAdmin
@@ -1003,6 +1008,44 @@ function GroupInfoDialog({
     />
   )
 
+  /* ── Delete group confirmation dialog (shared by mobile + desktop) ── */
+  const DeleteConfirmDialog = (
+    <Dialog
+      open={deleteConfirmOpen}
+      onClose={() => !deleting && setDeleteConfirmOpen(false)}
+      PaperProps={{ sx: { borderRadius: 3, px: 1 } }}
+    >
+      <DialogTitle sx={{ fontWeight: 700, pb: 0.5 }}>Delete this group?</DialogTitle>
+      <DialogContent>
+        <DialogContentText>
+          This will permanently delete the group and all its messages for everyone. This action cannot be undone.
+        </DialogContentText>
+      </DialogContent>
+      <DialogActions sx={{ pb: 2, px: 3, gap: 1 }}>
+        <Button
+          onClick={() => setDeleteConfirmOpen(false)}
+          variant="outlined"
+          size="small"
+          disabled={deleting}
+          sx={{ textTransform: 'none', borderRadius: 1.5 }}
+        >
+          Cancel
+        </Button>
+        <Button
+          onClick={handleDeleteGroup}
+          variant="contained"
+          color="error"
+          size="small"
+          disabled={deleting}
+          startIcon={deleting ? <CircularProgress size={14} color="inherit" /> : null}
+          sx={{ textTransform: 'none', borderRadius: 1.5 }}
+        >
+          {deleting ? 'Deleting…' : 'Delete'}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  )
+
   /* ── Avatar lightbox ── */
   const AvatarLightbox = (
     <Dialog
@@ -1074,6 +1117,7 @@ function GroupInfoDialog({
         </Box>
         {Toast}
         {AvatarLightbox}
+        {DeleteConfirmDialog}
       </Dialog>
     )
   }
@@ -1120,42 +1164,7 @@ function GroupInfoDialog({
       </Box>
       {Toast}
       {AvatarLightbox}
-
-      {/* ── Delete group confirmation dialog ── */}
-      <Dialog
-        open={deleteConfirmOpen}
-        onClose={() => !deleting && setDeleteConfirmOpen(false)}
-        PaperProps={{ sx: { borderRadius: 3, px: 1 } }}
-      >
-        <DialogTitle sx={{ fontWeight: 700, pb: 0.5 }}>Delete this group?</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            This will permanently delete the group and all its messages for everyone. This action cannot be undone.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions sx={{ pb: 2, px: 3, gap: 1 }}>
-          <Button
-            onClick={() => setDeleteConfirmOpen(false)}
-            variant="outlined"
-            size="small"
-            disabled={deleting}
-            sx={{ textTransform: 'none', borderRadius: 1.5 }}
-          >
-            Cancel
-          </Button>
-          <Button
-            onClick={handleDeleteGroup}
-            variant="contained"
-            color="error"
-            size="small"
-            disabled={deleting}
-            startIcon={deleting ? <CircularProgress size={14} color="inherit" /> : null}
-            sx={{ textTransform: 'none', borderRadius: 1.5 }}
-          >
-            {deleting ? 'Deleting…' : 'Delete'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {DeleteConfirmDialog}
     </Dialog>
   )
 }
