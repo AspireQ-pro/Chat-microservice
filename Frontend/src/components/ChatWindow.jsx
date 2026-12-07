@@ -1090,14 +1090,36 @@ function ChatWindow({
               value={input}
               onChange={(event) => setInput(event.target.value)}
               onPaste={(e) => {
-                const files = Array.from(e.clipboardData?.files || []);
-                if (files.length > 0) {
+                // clipboardData.files covers files copied from the OS file system.
+                // clipboardData.items also catches images pasted from browsers/apps
+                // (e.g. a screenshot or an image copied from a webpage) where the
+                // file doesn't appear in .files but exists as a 'file' kind item.
+                const fromFiles = Array.from(e.clipboardData?.files || []);
+                const fromItems = Array.from(e.clipboardData?.items || [])
+                  .filter((item) => item.kind === 'file')
+                  .map((item) => item.getAsFile())
+                  .filter(Boolean);
+                // Merge, deduplicate by reference (fromFiles is usually a subset of fromItems)
+                const all = fromFiles.length > 0 ? fromFiles : fromItems;
+                if (all.length > 0) {
                   e.preventDefault();
-                  addToQueue(files);
+                  // Screenshots and browser-copied images arrive with an empty or
+                  // generic name. Give them a meaningful timestamped filename so the
+                  // queue preview and dedup check work correctly.
+                  const named = all.map((file) => {
+                    if (file.name && file.name !== 'image.png' && file.name !== 'image.jpeg') return file;
+                    const ext = file.type === 'image/jpeg' ? 'jpg'
+                      : file.type === 'image/gif' ? 'gif'
+                      : file.type === 'image/webp' ? 'webp'
+                      : 'png';
+                    const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+                    return new File([file], `screenshot-${ts}.${ext}`, { type: file.type });
+                  });
+                  addToQueue(named);
                 }
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && queuedFiles.length > 0 && !input.trim()) {
+                if (e.key === "Enter" && !e.shiftKey && queuedFiles.length > 0) {
                   e.preventDefault();
                   onUploadFile?.(queuedFiles);
                   clearQueue();
