@@ -299,6 +299,7 @@ function ChatWindow({
   const attachDisabled =
     !activeRoom?.id ||
     uploadingFile ||
+    canSendFirstRequest ||
     adminOnlyBlocked ||
     tooFewMembers ||
     isBlocked ||
@@ -961,6 +962,11 @@ function ChatWindow({
           {sendError && (
             <Alert severity="error" sx={{ mb: 1 }}>
               {sendError}
+            </Alert>
+          )}
+          {canSendFirstRequest && (
+            <Alert severity="info" sx={{ mb: 1, fontSize: '0.82rem' }}>
+              Send a text message first to start the conversation. Files can be attached after your first message is accepted.
             </Alert>
           )}
 
